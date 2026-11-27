@@ -45,7 +45,18 @@ class _MainLayoutState extends State<MainLayout> {
   Widget _getActivePage() {
     switch (_selectedIndex) {
       case 0:
-        return DashboardPage(key: _dashboardKey);
+        return DashboardPage(
+          key: _dashboardKey,
+          onViewAllTransactions: () {
+            setState(() {
+              _selectedIndex = 2;
+            });
+          },
+          onDataChanged: () {
+            _accountsKey.currentState?.loadAccounts();
+            _transactionsKey.currentState?.loadTransactions(reset: true);
+          },
+        );
       case 1:
         return AccountsPage(key: _accountsKey);
       case 2:
@@ -281,9 +292,9 @@ class _MainLayoutState extends State<MainLayout> {
             ],
           ),
 
-          // Add Transaction Floating Action Button (hidden on Transactions view,
-          // which uses a dedicated top-right "+ Add Transaction" header button)
-          if (_selectedIndex != 2)
+          // Add Transaction Floating Action Button (hidden on Dashboard and Transactions views,
+          // which provide dedicated top-right "+ Add Transaction" header buttons)
+          if (_selectedIndex != 0 && _selectedIndex != 2)
             Positioned(
               right: 24,
               bottom: isDesktop ? 24 : 96, // Lift if mobile bar is showing
