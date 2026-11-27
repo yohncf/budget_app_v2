@@ -49,7 +49,13 @@ class _MainLayoutState extends State<MainLayout> {
       case 1:
         return AccountsPage(key: _accountsKey);
       case 2:
-        return TransactionsPage(key: _transactionsKey);
+        return TransactionsPage(
+          key: _transactionsKey,
+          onDataChanged: () {
+            _accountsKey.currentState?.loadAccounts();
+            _dashboardKey.currentState?.loadData();
+          },
+        );
       case 3:
         return const SettingsPage();
       default:
@@ -275,20 +281,22 @@ class _MainLayoutState extends State<MainLayout> {
             ],
           ),
 
-          // Add Transaction Floating Action Button
-          Positioned(
-            right: 24,
-            bottom: isDesktop ? 24 : 96, // Lift if mobile bar is showing
-            child: FloatingActionButton(
-              heroTag: 'main_fab',
-              backgroundColor: AppColors.limeMoss,
-              foregroundColor: Colors.black,
-              shape: const CircleBorder(),
-              tooltip: 'Add Transaction',
-              onPressed: _showAddTransactionDialog,
-              child: const Icon(Icons.add, size: 28),
+          // Add Transaction Floating Action Button (hidden on Transactions view,
+          // which uses a dedicated top-right "+ Add Transaction" header button)
+          if (_selectedIndex != 2)
+            Positioned(
+              right: 24,
+              bottom: isDesktop ? 24 : 96, // Lift if mobile bar is showing
+              child: FloatingActionButton(
+                heroTag: 'main_fab',
+                backgroundColor: AppColors.limeMoss,
+                foregroundColor: Colors.black,
+                shape: const CircleBorder(),
+                tooltip: 'Add Transaction',
+                onPressed: _showAddTransactionDialog,
+                child: const Icon(Icons.add, size: 28),
+              ),
             ),
-          ),
         ],
       ),
       bottomNavigationBar: !isDesktop

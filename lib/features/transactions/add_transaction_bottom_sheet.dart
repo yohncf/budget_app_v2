@@ -214,13 +214,13 @@ class _AddTransactionBottomSheetState extends State<AddTransactionBottomSheet> w
         final tx = widget.transaction!;
         
         final selectedCat = _categories.firstWhere((c) => c.id == tx.categoryId, 
-          orElse: () => Category(id: '', name: '', type: 'expense', createdAt: DateTime.now()));
+          orElse: () => Category(id: '', name: tx.categoryName ?? '', type: tx.categoryType ?? 'expense', createdAt: DateTime.now()));
         
         _categoryId = tx.categoryId;
         _categorySearchController.text = selectedCat.name;
 
         final selectedAcc = _accounts.firstWhere((a) => a.id == tx.accountId,
-          orElse: () => Account(id: '', name: '', type: '', institution: '', currency: '', currentBalance: 0, limit: 0, accountGroup: '', status: '', createdAt: DateTime.now(), updatedAt: DateTime.now()));
+          orElse: () => Account(id: '', name: tx.accountName ?? '', type: '', institution: '', currency: '', currentBalance: 0, limit: 0, accountGroup: '', status: '', createdAt: DateTime.now(), updatedAt: DateTime.now()));
         
         _accountId = tx.accountId;
         _accountSearchController.text = selectedAcc.name;
@@ -496,8 +496,26 @@ class _AddTransactionBottomSheetState extends State<AddTransactionBottomSheet> w
         finalCategoryId = _categoryId!;
       }
 
+      final selectedCategory = _categories.firstWhere(
+        (c) => c.id == finalCategoryId,
+        orElse: () => Category(id: '', name: _categorySearchController.text.trim(), type: '', createdAt: DateTime.now()),
+      );
+      final String? finalCategoryName = selectedCategory.name.isEmpty ? null : selectedCategory.name;
+
+      final selectedSourceAcc = _accounts.firstWhere(
+        (a) => a.id == _accountId,
+        orElse: () => Account(id: '', name: _accountSearchController.text.trim(), type: '', institution: '', currency: '', currentBalance: 0, limit: 0, accountGroup: '', status: '', createdAt: DateTime.now(), updatedAt: DateTime.now()),
+      );
+      final String? sourceAccountName = selectedSourceAcc.name.isEmpty ? null : selectedSourceAcc.name;
+
       // Safe check: Only push changes for the selected tab
       if (tabIndex == 2) {
+        final selectedDestAcc = _accounts.firstWhere(
+          (a) => a.id == _destAccountId,
+          orElse: () => Account(id: '', name: _destAccountSearchController.text.trim(), type: '', institution: '', currency: '', currentBalance: 0, limit: 0, accountGroup: '', status: '', createdAt: DateTime.now(), updatedAt: DateTime.now()),
+        );
+        final String? destAccountName = selectedDestAcc.name.isEmpty ? null : selectedDestAcc.name;
+
         final pairTag = widget.transaction?.tags?.startsWith('transfer_pair:') == true
             ? widget.transaction!.tags!
             : 'transfer_pair:${_generateUuid()}';
@@ -518,6 +536,8 @@ class _AddTransactionBottomSheetState extends State<AddTransactionBottomSheet> w
           recurringId: _recurringId,
           tags: pairTag,
           createdAt: widget.transaction?.createdAt ?? DateTime.now(),
+          accountName: sourceAccountName,
+          categoryName: finalCategoryName,
         );
 
         final destTx = Transaction(
@@ -536,6 +556,8 @@ class _AddTransactionBottomSheetState extends State<AddTransactionBottomSheet> w
           recurringId: _recurringId,
           tags: pairTag,
           createdAt: widget.transaction?.createdAt ?? DateTime.now(),
+          accountName: destAccountName,
+          categoryName: finalCategoryName,
         );
 
         Transaction? oldSourceTx;
@@ -575,6 +597,8 @@ class _AddTransactionBottomSheetState extends State<AddTransactionBottomSheet> w
           recurringId: _recurringId,
           tags: widget.transaction?.tags,
           createdAt: widget.transaction?.createdAt ?? DateTime.now(),
+          accountName: sourceAccountName,
+          categoryName: finalCategoryName,
         );
 
         if (widget.transaction != null && _counterpartTx != null) {

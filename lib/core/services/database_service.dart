@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/models.dart';
 
@@ -58,10 +59,11 @@ class DatabaseService {
 
   // --- TRANSACTIONS ---
   /// Fetches transactions from the Supabase database.
-  /// Supports starting date constraint, text search queries (which can be a description, tag, or amount),
+  /// Supports starting/ending date constraints, text search queries,
   /// and filtering by category types (expense, income, transfer).
   Future<List<Transaction>> fetchTransactions({
     DateTime? startDate,
+    DateTime? endDate,
     String? query,
     String? typeFilter,
     required int limit,
@@ -73,22 +75,31 @@ class DatabaseService {
           .from('transactions')
           .select('*, accounts(name), categories!inner(name, type)');
 
-      // Apply date constraint if specified
+      // Apply date constraints if specified
       if (startDate != null) {
-        queryBuilder = queryBuilder.gte('date', startDate.toIso8601String());
+        final startOfDay = DateTime(startDate.year, startDate.month, startDate.day);
+        queryBuilder = queryBuilder.gte('date', startOfDay.toIso8601String());
+      }
+      if (endDate != null) {
+        final endOfDay = DateTime(endDate.year, endDate.month, endDate.day, 23, 59, 59, 999);
+        queryBuilder = queryBuilder.lte('date', endOfDay.toIso8601String());
       }
       
-      // Handle search queries (supports description, tags, and transaction amount)
+      // Handle search queries (supports description, tags, account name, category name, and transaction amount)
       if (query != null && query.trim().isNotEmpty) {
         final q = query.trim();
         final numericVal = double.tryParse(q);
         if (numericVal != null) {
-          // If query is numeric, search in description, tags, or matching positive/negative transaction amounts
+          // If query is numeric, search in text columns or matching positive/negative transaction amounts
           final absVal = numericVal.abs();
-          queryBuilder = queryBuilder.or('description.ilike.%$q%,tags.ilike.%$q%,amount.eq.$absVal,amount.eq.-$absVal');
+          queryBuilder = queryBuilder.or(
+            'description.ilike.%$q%,tags.ilike.%$q%,account_name.ilike.%$q%,category_name.ilike.%$q%,amount.eq.$absVal,amount.eq.-$absVal',
+          );
         } else {
-          // If query is text, search in description or tags
-          queryBuilder = queryBuilder.or('description.ilike.%$q%,tags.ilike.%$q%');
+          // If query is text, search in description, tags, account_name, or category_name
+          queryBuilder = queryBuilder.or(
+            'description.ilike.%$q%,tags.ilike.%$q%,account_name.ilike.%$q%,category_name.ilike.%$q%',
+          );
         }
       }
 
@@ -113,6 +124,72 @@ class DatabaseService {
     } catch (e) {
       print('Supabase fetchTransactions error: $e');
       rethrow;
+    }
+  }
+
+  /// Quickly reassigns a transaction's category without modifying account balances.
+  Future<Transaction> updateTransactionCategory(Transaction tx, Category newCategory) async {
+    try {
+      final updated = tx.copyWith(
+        categoryId: newCategory.id,
+        categoryName: newCategory.name,
+        categoryType: newCategory.type,
+      );
+      await _client.from('transactions').update({
+        'category_id': newCategory.id,
+        'category_name': newCategory.name,
+      }).eq('id', tx.id);
+
+      // Keep recurring budgets in sync when expense category changes
+      if (tx.amount < 0 && tx.categoryId != newCategory.id) {
+        await processExpenseForRecurringBudget(tx, isDelete: true);
+        await processExpenseForRecurringBudget(updated);
+      }
+      return updated;
+    } catch (e) {
+      debugPrint('Supabase updateTransactionCategory error: $e');
+      rethrow;
+    }
+  }
+
+  /// Bulk-reassigns categories for multiple transactions.
+  Future<void> bulkUpdateTransactionCategories(
+    List<Transaction> transactions,
+    Category newCategory,
+  ) async {
+    for (final tx in transactions) {
+      await updateTransactionCategory(tx, newCategory);
+    }
+  }
+
+  /// Updates the raw tags string for a single transaction.
+  Future<Transaction> updateTransactionTags(Transaction tx, String? newTags) async {
+    try {
+      await _client.from('transactions').update({
+        'tags': newTags,
+      }).eq('id', tx.id);
+      return tx.copyWith(tags: newTags);
+    } catch (e) {
+      debugPrint('Supabase updateTransactionTags error: $e');
+      rethrow;
+    }
+  }
+
+  /// Bulk-deletes transactions while preventing double-deletion of paired transfers.
+  Future<void> bulkDeleteTransactions(List<Transaction> transactions) async {
+    final deletedPairTags = <String>{};
+    for (final tx in transactions) {
+      final pairTag = tx.tags != null && tx.tags!.startsWith('transfer_pair:')
+          ? tx.tags!.split(',').first.trim()
+          : null;
+      if (pairTag != null && deletedPairTags.contains(pairTag)) {
+        // Already deleted as counterpart of the first leg
+        continue;
+      }
+      await deleteTransaction(tx);
+      if (pairTag != null) {
+        deletedPairTags.add(pairTag);
+      }
     }
   }
 
@@ -452,10 +529,14 @@ class DatabaseService {
   // --- COUNTERPART ---
   Future<Transaction?> fetchTransferCounterpart(String txId, String tag) async {
     try {
+      final pairPrefix = tag
+          .split(',')
+          .map((t) => t.trim())
+          .firstWhere((t) => t.startsWith('transfer_pair:'), orElse: () => tag.trim());
       final response = await _client
           .from('transactions')
-          .select('*, accounts(name), categories(name)')
-          .eq('tags', tag)
+          .select('*, accounts(name), categories(name, type)')
+          .like('tags', '$pairPrefix%')
           .neq('id', txId)
           .maybeSingle();
       if (response != null) {

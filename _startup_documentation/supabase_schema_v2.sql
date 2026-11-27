@@ -66,7 +66,9 @@ CREATE TABLE recurring_budget (
 CREATE TABLE transactions (
     id UUID PRIMARY KEY,
     account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    account_name TEXT NOT NULL,
     category_id UUID NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+    category_name TEXT NOT NULL,
     amount FLOAT8 NOT NULL,
     currency VARCHAR(3) NOT NULL CHECK (length(currency) = 3),
     exchange_rate FLOAT8 NOT NULL DEFAULT 1.0 CHECK (exchange_rate > 0),
@@ -142,3 +144,74 @@ CREATE TRIGGER check_account_zero_balance_before_delete
 BEFORE DELETE ON accounts
 FOR EACH ROW
 EXECUTE PROCEDURE prevent_non_zero_account_deletion();
+
+-- TRANSACTION ACCOUNT & CATEGORY NAME SYNCHRONIZATION
+CREATE OR REPLACE FUNCTION public.sync_transaction_names()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+BEGIN
+    IF TG_OP = 'INSERT' OR NEW.account_id IS DISTINCT FROM OLD.account_id OR NEW.account_name IS NULL THEN
+        SELECT a.name INTO NEW.account_name
+        FROM public.accounts AS a
+        WHERE a.id = NEW.account_id;
+    END IF;
+
+    IF TG_OP = 'INSERT' OR NEW.category_id IS DISTINCT FROM OLD.category_id OR NEW.category_name IS NULL THEN
+        SELECT c.name INTO NEW.category_name
+        FROM public.categories AS c
+        WHERE c.id = NEW.category_id;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE TRIGGER trg_sync_transaction_names
+BEFORE INSERT OR UPDATE ON public.transactions
+FOR EACH ROW
+EXECUTE FUNCTION public.sync_transaction_names();
+
+CREATE OR REPLACE FUNCTION public.propagate_account_name_to_transactions()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+BEGIN
+    IF NEW.name IS DISTINCT FROM OLD.name THEN
+        UPDATE public.transactions
+        SET account_name = NEW.name
+        WHERE account_id = NEW.id;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE TRIGGER trg_propagate_account_name_to_transactions
+AFTER UPDATE OF name ON public.accounts
+FOR EACH ROW
+EXECUTE FUNCTION public.propagate_account_name_to_transactions();
+
+CREATE OR REPLACE FUNCTION public.propagate_category_name_to_transactions()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+BEGIN
+    IF NEW.name IS DISTINCT FROM OLD.name THEN
+        UPDATE public.transactions
+        SET category_name = NEW.name
+        WHERE category_id = NEW.id;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE TRIGGER trg_propagate_category_name_to_transactions
+AFTER UPDATE OF name ON public.categories
+FOR EACH ROW
+EXECUTE FUNCTION public.propagate_category_name_to_transactions();

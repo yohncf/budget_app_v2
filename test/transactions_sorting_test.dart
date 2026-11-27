@@ -115,5 +115,69 @@ void main() {
       expect(tx.date.isUtc, false);
       expect(tx.createdAt.isUtc, false);
     });
+
+    test('Transaction serializes and deserializes account_name and category_name columns', () {
+      final directJson = {
+        'id': 'tx-direct',
+        'account_id': 'acc-1',
+        'account_name': 'AMEX',
+        'category_id': 'cat-1',
+        'category_name': 'Groceries',
+        'amount': -120.5,
+        'currency': 'MXN',
+        'exchange_rate': 1.0,
+        'date': '2026-11-22T17:00:00Z',
+        'status': 'cleared',
+        'is_recurring': false,
+        'created_at': '2026-11-22T17:00:00Z',
+        'categories': {'name': 'Groceries', 'type': 'expense'},
+      };
+
+      final tx = Transaction.fromJson(directJson);
+      expect(tx.accountName, 'AMEX');
+      expect(tx.categoryName, 'Groceries');
+      expect(tx.categoryType, 'expense');
+
+      final serialized = tx.toJson();
+      expect(serialized['account_name'], 'AMEX');
+      expect(serialized['category_name'], 'Groceries');
+
+      // Falls back to joined accounts/categories if direct columns are omitted
+      final joinedOnlyJson = {
+        'id': 'tx-joined',
+        'account_id': 'acc-2',
+        'category_id': 'cat-2',
+        'amount': 500.0,
+        'currency': 'MXN',
+        'exchange_rate': 1.0,
+        'date': '2026-11-22T18:00:00Z',
+        'status': 'cleared',
+        'created_at': '2026-11-22T18:00:00Z',
+        'accounts': {'name': 'Debit'},
+        'categories': {'name': 'Salary', 'type': 'income'},
+      };
+
+      final txJoined = Transaction.fromJson(joinedOnlyJson);
+      expect(txJoined.accountName, 'Debit');
+      expect(txJoined.categoryName, 'Salary');
+      expect(txJoined.categoryType, 'income');
+
+      // Omits account_name and category_name in toJson when null
+      final txMinimal = Transaction(
+        id: 'tx-min',
+        accountId: 'acc-1',
+        categoryId: 'cat-1',
+        amount: -10.0,
+        currency: 'MXN',
+        exchangeRate: 1.0,
+        date: DateTime(2026, 11, 22),
+        status: 'cleared',
+        isRecurring: false,
+        createdAt: DateTime(2026, 11, 22),
+      );
+      final minJson = txMinimal.toJson();
+      expect(minJson.containsKey('account_name'), false);
+      expect(minJson.containsKey('category_name'), false);
+    });
   });
 }

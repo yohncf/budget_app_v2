@@ -143,7 +143,7 @@ class Transaction {
   final int? sheetsRowId;
   final DateTime createdAt;
 
-  // UI presentation helper properties (joined from DB)
+  // Denormalized columns stored on `transactions` (with joined fallback) and joined category type
   final String? accountName;
   final String? categoryName;
   final String? categoryType;
@@ -188,8 +188,8 @@ class Transaction {
       tags: json['tags'] as String?,
       sheetsRowId: json['sheets_row_id'] as int?,
       createdAt: DateTime.parse(json['created_at'] as String).toLocal(),
-      accountName: accountData != null ? accountData['name'] as String? : json['account_name'] as String?,
-      categoryName: categoryData != null ? categoryData['name'] as String? : json['category_name'] as String?,
+      accountName: json['account_name'] as String? ?? (accountData != null ? accountData['name'] as String? : null),
+      categoryName: json['category_name'] as String? ?? (categoryData != null ? categoryData['name'] as String? : null),
       categoryType: categoryData != null ? categoryData['type'] as String? : json['category_type'] as String?,
     );
   }
@@ -198,7 +198,9 @@ class Transaction {
     return {
       'id': id,
       'account_id': accountId,
+      if (accountName != null) 'account_name': accountName,
       'category_id': categoryId,
+      if (categoryName != null) 'category_name': categoryName,
       'amount': amount,
       'currency': currency,
       'exchange_rate': exchangeRate,
@@ -227,6 +229,7 @@ class Transaction {
     String? tags,
     String? accountName,
     String? categoryName,
+    String? categoryType,
   }) {
     return Transaction(
       id: id,
@@ -245,6 +248,7 @@ class Transaction {
       createdAt: createdAt,
       accountName: accountName ?? this.accountName,
       categoryName: categoryName ?? this.categoryName,
+      categoryType: categoryType ?? this.categoryType,
     );
   }
 }

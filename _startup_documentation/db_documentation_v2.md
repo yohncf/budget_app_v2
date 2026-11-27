@@ -78,7 +78,9 @@ This document outlines the architecture, relationships, constraints, and operati
 | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | `PRIMARY KEY` | Unique transaction fingerprint string. |
 | `account_id` | `UUID` | `NOT NULL`, `REF` | Account boundary origin (`ON DELETE CASCADE`). |
+| `account_name` | `TEXT` | `NOT NULL` | Readable account name denormalized from `accounts.name` and kept synchronized via triggers. |
 | `category_id` | `UUID` | `NOT NULL`, `REF` | Relational reference (`ON DELETE RESTRICT`). |
+| `category_name` | `TEXT` | `NOT NULL` | Readable category name denormalized from `categories.name` and kept synchronized via triggers. |
 | `amount` | `FLOAT8` | `NOT NULL` | Signed ledger line total. Outflows are negative; inflows are positive. |
 | `currency` | `VARCHAR(3)`| `NOT NULL`, `CHECK` | Standard three-letter transactional ISO code. |
 | `exchange_rate` | `FLOAT8` | `NOT NULL`, `CHECK` | Numerical scaling scalar for foreign calculations (`> 0`). |
@@ -91,8 +93,10 @@ This document outlines the architecture, relationships, constraints, and operati
 | `sheets_row_id` | `INTEGER` | `NULL` allowed | Legacy spreadsheet mapping ID logic. |
 | `created_at` | `TIMESTAMPTZ`| `NOT NULL` | Ledger ingestion execution time. |
 
-**Multi-Conditional Table Constraints:**
+**Multi-Conditional Table Constraints & Triggers:**
 - **`check_recurring_conditional`**: Enforces strict state tracking: if `is_recurring` is `TRUE`, it is physically impossible to save it without a direct link to the `recurring_id`.
+- **`trg_sync_transaction_names`** (Trigger): Automatically populates and refreshes `account_name` and `category_name` from `accounts` and `categories` on `INSERT` or when `account_id`/`category_id` changes.
+- **`trg_propagate_account_name_to_transactions` & `trg_propagate_category_name_to_transactions`** (Triggers): Automatically propagate account or category renames to matching rows in `transactions`.
 
 ### 6. `account_snapshots`
 | Column | Data Type | Constraint | Explanation / Rules |
